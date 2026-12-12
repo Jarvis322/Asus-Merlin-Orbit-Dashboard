@@ -21,6 +21,7 @@ BACKUP_SCRIPT="/jffs/scripts/zapret-backup.sh"
 
 [ -f /usr/sbin/helper.sh ] && . /usr/sbin/helper.sh
 . "${DIR}/rt-settings.sh"
+. "${DIR}/rt-extras.sh"
 BACKUP_DIR="${USB:-/tmp}/router-backups/zapret"
 
 # "<" is escaped because httpd may expand template tags inside .htm files.
@@ -45,8 +46,8 @@ device_json() { # $1=MAC $2=network $3=rssi or null $4=band id or wired
 	is_blocked "$1" && blocked=true || blocked=false
 	grep -qix "$1" "$KNOWN" 2>/dev/null && fresh=false || fresh=true
 	echo "$1|$(device_ip "$1")|$2" >> "$CURRENT"
-	printf '{"new":%s,"band":"%s","mac":"%s","name":"%s","ip":"%s","network":"%s","rssi":%s,"reserved":"%s","blocked":%s,"schedule":%s}' \
-		"$fresh" "$4" "$1" "$(json_str "$(device_name "$1")")" "$(device_ip "$1")" "$(json_str "$2")" "$3" "$(reserved_ip "$1")" "$blocked" "$(schedule_json "$1")"
+	printf '{"new":%s,"band":"%s","mac":"%s","name":"%s","ip":"%s","network":"%s","rssi":%s,"reserved":"%s","blocked":%s,"schedule":%s,"paused":%s}' \
+		"$fresh" "$4" "$1" "$(json_str "$(device_name "$1")")" "$(device_ip "$1")" "$(json_str "$2")" "$3" "$(reserved_ip "$1")" "$blocked" "$(schedule_json "$1")" "$(paused_until "$1")"
 }
 
 wan_prefix() { [ "$(nvram get wan1_primary)" = "1" ] && echo wan1 || echo wan0; }
@@ -133,6 +134,7 @@ refresh() {
 "backup":{"latest":${backup_time},"count":${backup_count},"at":"${backup_at}"},
 "caps":$(caps_json),
 "system":$(system_json),
+"app":$(app_json),
 "settings":$(settings_json)}
 EOF
 	mv -f "${DATA}.tmp" "$DATA"
@@ -224,6 +226,8 @@ sample() { # $1=force writes the summary now
 	[ "$(wc -l < "$hist")" -gt 10500 ] && { tail -n 10080 "$hist" > "${hist}.tmp" && mv -f "${hist}.tmp" "$hist"; }
 	usage_update
 	( notify_check "$ms" ) >/dev/null 2>&1 &
+	outage_check "$ms"
+	( update_check ) >/dev/null 2>&1 &
 	minute="$(date +%M | sed 's/^0//; s/^$/0/')"
 	if [ "$force" = force ] || [ $((minute % 5)) -eq 0 ]; then
 		now="$(date +%s)"
@@ -315,7 +319,7 @@ uninstall() {
 	rm -f "$RATES" "$RATES_PID" "$HEARTBEAT" "$BLOCK_SIG"
 	page="$(am_settings_get rtdash_page)"
 	[ -n "$page" ] && rm -f "/www/user/${page}"
-	rm -f "$DATA" "$RESULT" "$LOGVIEW" "$MAP3D"
+	rm -f "$DATA" "$RESULT" "$LOGVIEW" "$MAP3D" "$DIAGFILE"
 	sed -i '\~tabName: "Dashboard"~d' "$MENUTREE_TMP" 2>/dev/null
 	umount "$MENUTREE" 2>/dev/null
 	mount -o bind "$MENUTREE_TMP" "$MENUTREE"
@@ -339,7 +343,7 @@ case "$1" in
 	uninstall) uninstall ;;
 	mount)     mount_ui ;;
 	refresh)   refresh ;;
-	blocks)    apply_blocks ;;
+	blocks)    apply_blocks; sync_cron ;;
 	sample)    sample "$2" ;;
 	event)     event "$2" "$3" ;;
 	*)         echo "usage: $0 {install|uninstall|mount|refresh|blocks}"; exit 1 ;;

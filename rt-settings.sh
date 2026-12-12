@@ -195,12 +195,14 @@ schedule_json() { # $1=MAC
 
 blocked_now() {
 	cat "$BLOCKFILE" 2>/dev/null
+	paused_now
 	while IFS='|' read -r mac start end days; do
 		[ -n "$mac" ] && schedule_active "$start" "$end" "$days" && echo "$mac"
 	done < "$SCHEDFILE" 2>/dev/null
 }
 
 apply_blocks() {
+	prune_paused
 	macs="$(blocked_now | sort -u)"
 	chain_ok=0
 	iptables -C FORWARD -j "$CHAIN" 2>/dev/null && chain_ok=1
@@ -219,7 +221,7 @@ apply_blocks() {
 
 # Cron only runs while at least one schedule exists.
 sync_cron() {
-	if [ -s "$SCHEDFILE" ]; then cru a rtdash "* * * * * $SELF blocks"; else cru d rtdash 2>/dev/null; fi
+	if [ -s "$SCHEDFILE" ] || [ -s "$PAUSEFILE" ]; then cru a rtdash "* * * * * $SELF blocks"; else cru d rtdash 2>/dev/null; fi
 }
 
 set_name() { # $1=MAC $2=name (empty removes the custom name)
@@ -470,13 +472,18 @@ wifi_qr() { # $1=24|5|6
 	ssid="$(nvram get "${ifc}_ssid")"
 	psk="$(nvram get "${ifc}_wpa_psk")"
 	auth="$(nvram get "${ifc}_auth_mode_x")"
+	write_wifi_qr "$ssid" "$auth" "$psk" "$(nvram get "${ifc}_closed")"
+}
+
+write_wifi_qr() { # $1=ssid $2=auth mode $3=password $4=1 when hidden
+	ssid="$1"; auth="$2"; psk="$3"
 	[ -n "$ssid" ] || { fail "That network is not set up"; return; }
 	case "$auth" in
 		open) type="nopass"; psk="" ;;
 		sae)  type="SAE" ;;
 		*)    [ -n "$psk" ] || { fail "That network has no password"; return; }; type="WPA" ;;
 	esac
-	hidden=false; [ "$(nvram get "${ifc}_closed")" = "1" ] && hidden=true
+	hidden=false; [ "$4" = "1" ] && hidden=true
 	e_ssid="$(printf '%s' "$ssid" | sed 's/[\\;,:"]/\\&/g')"
 	e_psk="$(printf '%s' "$psk" | sed 's/[\\;,:"]/\\&/g')"
 	text="WIFI:T:${type};S:${e_ssid};P:${e_psk};"
@@ -679,8 +686,8 @@ settings_json() {
 	speeds="$(tail -n 12 "$SPEEDFILE" 2>/dev/null | awk -F'|' 'NF==4{printf "%s{\"t\":%s,\"down\":%s,\"up\":%s,\"ping\":%s}", (n++ ? "," : ""), $1, $2, $3, $4}')"
 	lan="$(nvram get lan_ipaddr)"
 	offline="$(offline_json)"
-	printf '{"offline":[%s],"forwards":[%s],"speedtests":[%s],"zapretMode":"%s","subnet":"%s.","dns":{"auto":%s,"first":"%s","second":"%s"},"upnp":%s,"cake":{"available":%s,"enabled":%s,"rate":%s},"blocked":[%s],"radios":[%s],"zlists":{"user":[%s],"exclude":[%s]},"notify":%s}' \
-		"$offline" "$forwards" "$speeds" "$(sed -n 's/^MODE_FILTER=//p' /opt/zapret/config 2>/dev/null)" "${lan%.*}" "$dns_auto" "$(nvram get wan0_dns1_x)" "$(nvram get wan0_dns2_x)" "$upnp" "$c_cake" "$cake_on" "${rate:-0}" "$blocked" "$radios" "$(zlist_json "$HOSTS_USER")" "$(zlist_json "$HOSTS_EXCLUDE")" "$(notify_json)"
+	printf '{"offline":[%s],"forwards":[%s],"speedtests":[%s],"zapretMode":"%s","subnet":"%s.","dns":{"auto":%s,"first":"%s","second":"%s"},"upnp":%s,"cake":{"available":%s,"enabled":%s,"rate":%s},"blocked":[%s],"radios":[%s],"zlists":{"user":[%s],"exclude":[%s]},"notify":%s,"outages":%s,"guests":%s}' \
+		"$offline" "$forwards" "$speeds" "$(sed -n 's/^MODE_FILTER=//p' /opt/zapret/config 2>/dev/null)" "${lan%.*}" "$dns_auto" "$(nvram get wan0_dns1_x)" "$(nvram get wan0_dns2_x)" "$upnp" "$c_cake" "$cake_on" "${rate:-0}" "$blocked" "$radios" "$(zlist_json "$HOSTS_USER")" "$(zlist_json "$HOSTS_EXCLUDE")" "$(notify_json)" "$(outages_json)" "$(guests_json)"
 }
 
 run_command() { # $1=hex encoded request
@@ -692,6 +699,15 @@ run_command() { # $1=hex encoded request
 	REQ_ID="$(echo "$1" | tr -cd '0-9a-f')"
 	verb="$2"
 	case "$verb" in
+		pause)
+			mac="$(to_mac "$3")" || { fail "Invalid device address"; return; }
+			set_pause "$mac" "$4" ;;
+		guest)   set_guest "$3" "$4" ;;
+		guestqr) guest_qr "$3" ;;
+		diag)    diagnostics ;;
+		updatecheck) check_now ;;
+		updateauto)  set_update_check "$3" ;;
+		update)  run_update ;;
 		name|ip|block)
 			mac="$(to_mac "$3")" || { fail "Invalid device address"; return; }
 			case "$verb" in
