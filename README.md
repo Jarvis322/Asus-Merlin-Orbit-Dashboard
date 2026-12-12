@@ -4,6 +4,8 @@ A dashboard tab for the **Asuswrt-Merlin** web interface: your network as a live
 
 ![Overview with the 3D network map](docs/overview.png)
 
+> **No guarantee.** This has been tested on one router only, the RT-BE92U. It may not work, or may work only partly, on yours. It runs as root on your router and you install it at your own risk.
+
 ## Features
 
 - **3D network map** (three.js): the router in the middle, one orbit per band, devices pushed outwards by weak signal, and particles that follow each Wi-Fi device's live download and upload speed. A flat 2D map is one click away.
@@ -27,6 +29,41 @@ curl -fsSL https://raw.githubusercontent.com/Jarvis322/Asus-Merlin-Orbit-Dashboa
 ```
 
 Then log in to the router and open the **Dashboard** tab. Settings are kept when you update.
+
+## Install with an AI assistant
+
+An AI coding agent that can run commands on your computer (Claude Code, Codex CLI, Cursor and similar) can install this for you and fix what breaks on your model.
+
+First, on the router:
+
+1. *Administration > System*: turn on **Enable JFFS custom scripts and configs**.
+2. Same page: set **Enable SSH** to **LAN only**. Add your computer's public key under **Authorized Keys**, so the assistant never needs your router password.
+3. Reboot the router.
+
+Then give the assistant this prompt, with your own user name and router address:
+
+```text
+Install https://github.com/Jarvis322/Asus-Merlin-Orbit-Dashboard on my Asuswrt-Merlin
+router. Connect with: ssh USER@ROUTER_IP
+
+1. Read the README, install.sh and the scripts before running anything.
+2. Tell me my model and firmware version, and whether the requirements are met.
+3. Save a copy of /jffs/scripts to my computer first.
+4. Ask me before you run the installer, and before any other change on the router.
+5. Run the installer, then check that the Dashboard tab is mounted, that
+   /www/user/rtdash-data.htm holds valid JSON and that my Wi-Fi bands and devices
+   in it are correct. Search the system log for "rt-dashboard".
+6. If something is wrong on my model, find the cause, show me the change and ask
+   before applying it.
+
+Never change my router password, Wi-Fi settings or internet settings, never turn
+off hardware acceleration, and do not reboot without asking. Never publish my
+network names, device names, MAC or IP addresses, or any password or token.
+```
+
+Check what the assistant proposes before you agree: it is working on your router's root account.
+
+If you had to change something to make it work, please send a pull request or open an issue with your model and firmware.
 
 ## Uninstall
 
