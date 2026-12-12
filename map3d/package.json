@@ -1,0 +1,14 @@
+{
+  "name": "rtdash-map3d",
+  "private": true,
+  "description": "3D network map bundle for the router dashboard",
+  "scripts": {
+    "build": "esbuild map3d.js --bundle --minify --format=iife --target=es2020 --legal-comments=inline --outfile=../rtdash-map3d.js"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
