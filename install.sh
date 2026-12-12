@@ -15,7 +15,9 @@ free_kb="$(df -k /jffs | awk 'NR==2{print $4}')"
 [ "${free_kb:-0}" -ge 3072 ] || die "less than 3 MB free on /jffs"
 
 mkdir -p "$DIR" || die "cannot create $DIR"
-tmp="$(mktemp -d /tmp/rtdash-install.XXXXXX)" || die "cannot create a temporary folder"
+# Stock Merlin has no mktemp.
+tmp="/tmp/rtdash-install.$$"
+mkdir -m 700 "$tmp" || die "cannot create a temporary folder"
 trap 'rm -rf "$tmp"' EXIT
 
 # Everything is downloaded first, so a broken connection never leaves a mix of versions.
