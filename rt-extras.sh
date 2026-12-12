@@ -219,7 +219,7 @@ diagnostics() {
 		echo "wan: $(nvram get "$(wan_prefix)_proto"), dual wan unit: $(wan_prefix)"
 		echo "jffs free KB: $(df -k /jffs | awk 'NR==2{print $4}'), usb: $([ -n "$USB" ] && echo yes || echo no)"
 		echo "MemAvailable: $(grep -q '^MemAvailable:' /proc/meminfo && echo yes || echo no)"
-		echo "tools: curl=$(have curl) wl=$(have wl) ether-wake=$(have ether-wake) wg=$(have wg) fc=$(have fc) hexdump=$(have hexdump) cru=$(have cru)"
+		echo "tools: curl=$(have curl) wl=$(have wl) ether-wake=$(have ether-wake) wg=$(have wg) fc=$(have fc) hexdump=$(have hexdump) cru=$(have cru) arping=$(have arping) brctl=$(have brctl)"
 		echo "wl_ifnames: $(nvram get wl_ifnames)"
 		for entry in $(radio_list); do
 			unit="${entry%%|*}"; rest="${entry#*|}"; ifc="${rest%%|*}"; rest="${rest#*|}"; bid="${rest%%|*}"; prefix="${rest#*|}"

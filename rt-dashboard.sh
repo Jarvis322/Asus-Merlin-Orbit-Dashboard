@@ -67,6 +67,14 @@ cpu_percent() {
 	echo $(( ($1 - t1) > 0 ? 100 * (($1 - t1) - ($2 - i1)) / ($1 - t1) : 0 ))
 }
 
+# An address table entry outlives the device by hours. Count it only when the
+# switch saw the device lately or it answers now.
+wired_present() { # $1=MAC $2=IP $3=MACs in the switch table
+	case "$3" in *" $1 "*) return 0 ;; esac
+	which arping >/dev/null 2>&1 || return 0
+	arping -f -q -I br0 -c 2 -w 2 "$2" 2>/dev/null
+}
+
 refresh() {
 	# A lock older than a minute belongs to a run that died.
 	if ! mkdir "$LOCK" 2>/dev/null; then
@@ -100,8 +108,11 @@ refresh() {
 		done
 		wifi="${wifi}${wifi:+,}{\"id\":\"${bid}\",\"unit\":${unit},\"band\":\"${band}\",\"ssid\":\"$(json_str "$ssid")\",\"chanspec\":\"${spec}\",\"clients\":${count}}"
 	done
-	for mac in $(awk '$3=="0x2" && $6=="br0"{print toupper($4)}' /proc/net/arp); do
+	fdb="$(brctl showmacs br0 2>/dev/null | awk 'NR>1{printf " %s ", toupper($2)}')"
+	for pair in $(awk '$3=="0x2" && $6=="br0"{print toupper($4) "=" $1}' /proc/net/arp); do
+		mac="${pair%=*}"
 		case "$seen" in *" $mac "*) continue ;; esac
+		wired_present "$mac" "${pair#*=}" "$fdb" || continue
 		seen="${seen}${mac} "
 		devices="${devices}${devices:+,}$(device_json "$mac" "Wired / other" null wired)"
 	done
