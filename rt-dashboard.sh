@@ -239,6 +239,7 @@ sample() { # $1=force writes the summary now
 	usage_update
 	( notify_check "$ms" ) >/dev/null 2>&1 &
 	outage_check "$ms"
+	cake_keep
 	( update_check ) >/dev/null 2>&1 &
 	( zapret_guard ) >/dev/null 2>&1 &
 	minute="$(date +%M | sed 's/^0//; s/^$/0/')"

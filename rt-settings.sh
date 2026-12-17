@@ -417,7 +417,51 @@ set_wifi() { # $1=radio 0-2 $2=chanspec, 0 for automatic
 	result true "Wi-Fi is now on channel $(wl -i "$rif" chanspec | awk '{print $1}')"
 }
 
-set_dns() { # $1=primary or "auto" $2=secondary (may be empty)
+# The TLS name of the public resolvers that can be used encrypted.
+dot_host() {
+	case "$1" in
+		8.8.8.8|8.8.4.4) echo dns.google ;;
+		1.1.1.1|1.0.0.1) echo cloudflare-dns.com ;;
+		9.9.9.9|149.112.112.112) echo dns.quad9.net ;;
+		*) return 1 ;;
+	esac
+}
+
+# Puts the upload limit back on the uplink when it is missing, for example after
+# a reconnect that applied it before the PPP link was up again.
+cake_keep() {
+	[ -x "$CAKE_CTL" ] && [ ! -f "$CAKE_OFF" ] && [ -s "$CAKE_RATE" ] || return 0
+	wp="$(wan_prefix)"
+	[ "$(nvram get "${wp}_state_t")" = 2 ] || return 0
+	up="$(nvram get "${wp}_pppoe_ifname")"; [ -n "$up" ] || up="$(nvram get "${wp}_ifname")"
+	ip link show "$up" >/dev/null 2>&1 || return 0
+	tc qdisc show dev "$up" 2>/dev/null | grep -q cake && return 0
+	"$CAKE_CTL" enable "$(cat "$CAKE_RATE")" >/dev/null 2>&1
+}
+
+restart_wan() {
+	service "restart_wan_if 0" >/dev/null 2>&1
+	sleep 20
+	i=0
+	while [ "$(nvram get "$(wan_prefix)_state_t")" != 2 ] && [ "$i" -lt 15 ]; do sleep 2; i=$((i + 1)); done
+	sleep 3
+	cake_keep
+}
+
+set_dot() { # $1=0|1 $2=primary $3=secondary
+	rules=""
+	if [ "$1" = 1 ]; then
+		for ip in $2 $3; do rules="${rules}<${ip}>853>$(dot_host "$ip")>"; done
+		nvram set dnspriv_profile=1
+		nvram set "dnspriv_rulelist=$rules"
+	fi
+	nvram set "dnspriv_enable=$1"
+	nvram commit
+	service restart_stubby >/dev/null 2>&1
+}
+
+set_dns() { # $1=primary or "auto" $2=secondary (may be empty) $3=1 to encrypt
+	dot=0
 	if [ "$1" = "auto" ]; then
 		enable=1; first=""; second=""
 	else
@@ -425,26 +469,27 @@ set_dns() { # $1=primary or "auto" $2=secondary (may be empty)
 		valid_ipv4 "$first" || { fail "The first DNS address is not valid"; return; }
 		[ -z "$second" ] || valid_ipv4 "$second" || { fail "The second DNS address is not valid"; return; }
 	fi
+	if [ "$3" = 1 ]; then
+		which stubby >/dev/null 2>&1 || { fail "This firmware cannot encrypt DNS"; return; }
+		dot_host "$first" >/dev/null && { [ -z "$second" ] || dot_host "$second" >/dev/null; } || { fail "Encrypted DNS works with Google, Cloudflare or Quad9"; return; }
+		dot=1
+	fi
 	for p in wan0 wan; do
 		nvram set "${p}_dnsenable_x=$enable"
 		nvram set "${p}_dns1_x=$first"
 		nvram set "${p}_dns2_x=$second"
 	done
-	nvram commit
-	service "restart_wan_if 0" >/dev/null 2>&1
-	sleep 20
+	set_dot "$dot" "$first" "$second"
+	restart_wan
+	# Some providers block port 853, which would leave the network without names.
+	if [ "$dot" = 1 ] && ! nslookup example.com 127.0.0.1 >/dev/null 2>&1; then
+		set_dot 0
+		restart_wan
+		fail "Encrypted DNS did not answer, so it was turned off again"
+		return
+	fi
 	result true "DNS saved. The internet connection was restarted."
 }
-
-set_upnp() { # $1=0|1
-	case "$1" in 0|1) ;; *) fail "Invalid value"; return ;; esac
-	nvram set upnp_enable="$1"
-	nvram set wan0_upnp_enable="$1"
-	nvram commit
-	service restart_upnp >/dev/null 2>&1
-	if [ "$1" = "1" ]; then result true "UPnP is on"; else result true "UPnP is off"; fi
-}
-
 set_cake() { # $1=upload limit in Mbit/s, 0 turns it off
 	echo "$1" | grep -qE '^[0-9]{1,4}$' || { fail "Enter a number"; return; }
 	[ -x "$CAKE_CTL" ] || { fail "The CAKE script is not installed"; return; }
@@ -663,6 +708,8 @@ full_backup() {
 settings_json() {
 	[ "$(nvram get wan0_dnsenable_x)" = "1" ] && dns_auto=true || dns_auto=false
 	[ "$(nvram get upnp_enable)" = "1" ] && upnp=true || upnp=false
+	[ "$(nvram get dnspriv_enable)" = "1" ] && dns_dot=true || dns_dot=false
+	which stubby >/dev/null 2>&1 && dns_can=true || dns_can=false
 	[ -f "$CAKE_OFF" ] && cake_on=false || cake_on=true
 	[ -x "$CAKE_CTL" ] || cake_on=false
 	rate="$(sed 's/[^0-9].*//' "$CAKE_RATE" 2>/dev/null)"
@@ -686,8 +733,8 @@ settings_json() {
 	speeds="$(tail -n 12 "$SPEEDFILE" 2>/dev/null | awk -F'|' 'NF==4{printf "%s{\"t\":%s,\"down\":%s,\"up\":%s,\"ping\":%s}", (n++ ? "," : ""), $1, $2, $3, $4}')"
 	lan="$(nvram get lan_ipaddr)"
 	offline="$(offline_json)"
-	printf '{"offline":[%s],"forwards":[%s],"speedtests":[%s],"zapretMode":"%s","subnet":"%s.","dns":{"auto":%s,"first":"%s","second":"%s"},"upnp":%s,"cake":{"available":%s,"enabled":%s,"rate":%s},"blocked":[%s],"radios":[%s],"zlists":{"user":[%s],"exclude":[%s]},"notify":%s,"outages":%s,"guests":%s}' \
-		"$offline" "$forwards" "$speeds" "$(sed -n 's/^MODE_FILTER=//p' /opt/zapret/config 2>/dev/null)" "${lan%.*}" "$dns_auto" "$(nvram get wan0_dns1_x)" "$(nvram get wan0_dns2_x)" "$upnp" "$c_cake" "$cake_on" "${rate:-0}" "$blocked" "$radios" "$(zlist_json "$HOSTS_USER")" "$(zlist_json "$HOSTS_EXCLUDE")" "$(notify_json)" "$(outages_json)" "$(guests_json)"
+	printf '{"offline":[%s],"forwards":[%s],"speedtests":[%s],"zapretMode":"%s","subnet":"%s.","dns":{"auto":%s,"first":"%s","second":"%s","dot":%s,"canDot":%s},"upnp":%s,"cake":{"available":%s,"enabled":%s,"rate":%s},"blocked":[%s],"radios":[%s],"zlists":{"user":[%s],"exclude":[%s]},"notify":%s,"outages":%s,"guests":%s}' \
+		"$offline" "$forwards" "$speeds" "$(sed -n 's/^MODE_FILTER=//p' /opt/zapret/config 2>/dev/null)" "${lan%.*}" "$dns_auto" "$(nvram get wan0_dns1_x)" "$(nvram get wan0_dns2_x)" "$dns_dot" "$dns_can" "$upnp" "$c_cake" "$cake_on" "${rate:-0}" "$blocked" "$radios" "$(zlist_json "$HOSTS_USER")" "$(zlist_json "$HOSTS_EXCLUDE")" "$(notify_json)" "$(outages_json)" "$(guests_json)"
 }
 
 run_command() { # $1=hex encoded request
@@ -742,7 +789,7 @@ run_command() { # $1=hex encoded request
 			trust_device "$mac" ;;
 		speed)  log_speed "$3" "$4" "$5" ;;
 		wifi)   set_wifi "$3" "$4" ;;
-		dns)    set_dns "$3" "$4" ;;
+		dns)    set_dns "$3" "$4" "$5" ;;
 		upnp)   set_upnp "$3" ;;
 		cake)   set_cake "$3" ;;
 		log)    show_log ;;

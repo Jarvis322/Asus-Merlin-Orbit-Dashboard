@@ -10,7 +10,7 @@ A dashboard tab for the **Asuswrt-Merlin** web interface: your network as a live
 
 - **3D network map** (three.js): the router in the middle, one orbit per band, devices pushed outwards by weak signal, and particles that follow each Wi-Fi device's live download and upload speed. A flat 2D map is one click away.
 - **Devices**: names, fixed IP addresses, blocking, a timed pause (30 minutes to 12 hours), schedules, Wake-on-LAN, new-device alerts, data used per Wi-Fi device.
-- **Wi-Fi**: channels, QR codes and switching your guest networks on and off. **Internet**: DNS, UPnP, port forwarding, speed test.
+- **Wi-Fi**: channels, QR codes and switching your guest networks on and off. **Internet**: DNS with optional DNS over TLS, UPnP, port forwarding, speed test.
 - **Router status**: CPU and Wi-Fi temperatures, new-firmware notice, OpenVPN and WireGuard tunnels.
 - **History**: traffic, ping, CPU, memory and a log of internet outages.
 - **Updates** from the page, and a **problem report** for bug reports that leaves out network names, addresses and device names.
@@ -109,7 +109,7 @@ Cards appear only when the router has the matching software:
 | Card | Needs |
 |---|---|
 | Zapret | [zapret](https://github.com/bol-van/zapret) in `/opt/zapret` (see [Asus-Merlin-Zapret-GUI](https://github.com/Jarvis322/Asus-Merlin-Zapret-GUI)) |
-| Upload speed limit (CAKE) | your own `/jffs/scripts/bufferbloat-control.sh` with `enable <rate>` and `disable` |
+| Upload speed limit (CAKE) | your own `/jffs/scripts/bufferbloat-control.sh` with `enable <rate>` and `disable`. Traffic handled by hardware acceleration skips CAKE, so the limit may have little effect |
 | Full backup | [BACKUPMON](https://github.com/ViktorJp/BACKUPMON) |
 | Zapret backup | your own `/jffs/scripts/zapret-backup.sh` |
 
