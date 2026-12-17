@@ -22,6 +22,7 @@ BACKUP_SCRIPT="/jffs/scripts/zapret-backup.sh"
 [ -f /usr/sbin/helper.sh ] && . /usr/sbin/helper.sh
 . "${DIR}/rt-settings.sh"
 . "${DIR}/rt-extras.sh"
+. "${DIR}/rt-zapret.sh"
 BACKUP_DIR="${USB:-/tmp}/router-backups/zapret"
 
 # "<" is escaped because httpd may expand template tags inside .htm files.
@@ -141,7 +142,7 @@ refresh() {
 "cpu":$(cpu_percent),"memory":${mem},"ping":${ping_ms:-null},
 "wifi":[${wifi}],
 "devices":[${devices}],
-"zapret":{"running":${running},"mode":"$(json_str "$mode")","strategy":"$(json_str "$strategy")","version":"$(json_str "$version")"},
+"zapret":{"running":${running},"mode":"$(json_str "$mode")","strategy":"$(json_str "$strategy")","version":"$(json_str "$version")","health":$(zapret_health_json)},
 "backup":{"latest":${backup_time},"count":${backup_count},"at":"${backup_at}"},
 "caps":$(caps_json),
 "system":$(system_json),
@@ -239,6 +240,7 @@ sample() { # $1=force writes the summary now
 	( notify_check "$ms" ) >/dev/null 2>&1 &
 	outage_check "$ms"
 	( update_check ) >/dev/null 2>&1 &
+	( zapret_guard ) >/dev/null 2>&1 &
 	minute="$(date +%M | sed 's/^0//; s/^$/0/')"
 	if [ "$force" = force ] || [ $((minute % 5)) -eq 0 ]; then
 		now="$(date +%s)"

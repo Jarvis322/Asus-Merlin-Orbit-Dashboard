@@ -3,7 +3,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/Jarvis322/Asus-Merlin-Orbit-Dashboard/main/install.sh | sh
 REPO="${REPO:-https://raw.githubusercontent.com/Jarvis322/Asus-Merlin-Orbit-Dashboard/main}"
 DIR="/jffs/addons/rt-dashboard"
-FILES="VERSION dashboard.asp rt-dashboard.sh rt-settings.sh rt-extras.sh rtdash-map3d.js"
+FILES="VERSION dashboard.asp rt-dashboard.sh rt-settings.sh rt-extras.sh rt-zapret.sh rtdash-map3d.js"
 
 die() { echo "ERROR: $1" >&2; exit 1; }
 
@@ -29,6 +29,7 @@ done
 sh -n "$tmp/rt-dashboard.sh" || die "downloaded script is damaged"
 sh -n "$tmp/rt-settings.sh" || die "downloaded script is damaged"
 sh -n "$tmp/rt-extras.sh" || die "downloaded script is damaged"
+sh -n "$tmp/rt-zapret.sh" || die "downloaded script is damaged"
 
 for f in $FILES; do mv -f "$tmp/$f" "$DIR/$f" || die "cannot write $DIR/$f"; done
 chmod 755 "$DIR/rt-dashboard.sh"

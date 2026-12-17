@@ -84,6 +84,16 @@ Known limits:
 - On older ARM models the Wi-Fi temperature formula is a best guess.
 - Traffic history on non-PPPoE connections has not been verified.
 
+## Zapret guard
+
+When Zapret is installed and enabled, the router:
+
+- checks every minute that the process and its firewall rules are there, and puts them back;
+- opens your test sites (`discord.com` by default) every five minutes. If none opens while the internet works, it restarts Zapret once and then sends a phone notification;
+- lets you try another strategy from the page, and restores the old one if the test sites do not open.
+
+Use a test site that your provider really blocks, otherwise the test cannot notice that the bypass stopped working.
+
 ## Guest networks
 
 Create the network in the router's own settings first; the dashboard only switches existing ones. Switching restarts Wi-Fi, so wireless devices drop for a moment. This has not been tried on real hardware yet.
@@ -113,7 +123,7 @@ Cards appear only when the router has the matching software:
 
 ## Development
 
-The page is `dashboard.asp`, the router side is `rt-dashboard.sh`, `rt-settings.sh` and `rt-extras.sh`. Raise the number in `VERSION` when you release a change, or routers will not offer it. The 3D map is built from `map3d/`:
+The page is `dashboard.asp`, the router side is `rt-dashboard.sh`, `rt-settings.sh`, `rt-extras.sh` and `rt-zapret.sh`. Raise the number in `VERSION` when you release a change, or routers will not offer it. The 3D map is built from `map3d/`:
 
 ```sh
 cd map3d

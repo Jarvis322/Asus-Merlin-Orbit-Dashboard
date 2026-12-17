@@ -699,6 +699,9 @@ run_command() { # $1=hex encoded request
 	REQ_ID="$(echo "$1" | tr -cd '0-9a-f')"
 	verb="$2"
 	case "$verb" in
+		ztest)  zapret_test ;;
+		zsite)  zapret_site "$3" "$4" ;;
+		zstrat) set_strategy "$3" ;;
 		pause)
 			mac="$(to_mac "$3")" || { fail "Invalid device address"; return; }
 			set_pause "$mac" "$4" ;;
